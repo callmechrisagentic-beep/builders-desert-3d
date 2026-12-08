@@ -1,0 +1,1727 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Builders — Interactive 3D Desert Scene Footer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky-top: #3475b7;
+    --ink: #f8fafd;
+    --ink-soft: rgba(248, 250, 253, 0.88);
+    --accent: #ffd394;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body {
+    height: 100%;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    background: var(--sky-top);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .scene-footer {
+    position: relative;
+    height: 100svh;
+    width: 100%;
+    overflow: hidden;
+    background: linear-gradient(180deg, #3475b7 0%, #7da3d2 45%, #c97f42 100%);
+    isolation: isolate;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #canvas-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    cursor: grab;
+  }
+  #canvas-wrap.dragging { cursor: grabbing; }
+  #canvas-wrap.hovering { cursor: pointer; }
+  #canvas-wrap canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Top sky footer navigation — pointer-events pass through empty sky to 3D scene */
+  .sky {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 48px;
+    padding: clamp(28px, 4vw, 58px) clamp(26px, 5.2vw, 80px);
+    text-shadow: 0 1px 14px rgba(20, 48, 102, 0.28);
+    pointer-events: none;
+  }
+
+  .brand, .cols { pointer-events: auto; }
+  .brand { max-width: 310px; }
+
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    font-size: 16px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .brand p {
+    margin: 20px 0 22px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+  }
+
+  .social {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-soft);
+  }
+
+  .social-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 4px;
+  }
+
+  .social a {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: var(--ink);
+    text-decoration: none;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+
+  .social a:hover,
+  .social a:focus-visible {
+    background: rgba(255, 255, 255, 0.38);
+    transform: translateY(-1px);
+  }
+
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(118px, auto));
+    gap: clamp(26px, 5vw, 82px);
+    padding-top: 2px;
+  }
+
+  .cols h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 13px;
+  }
+
+  .cols ul { list-style: none; padding: 0; }
+  .cols li + li { margin-top: 2px; }
+
+  .cols a {
+    display: inline-block;
+    font-size: 13px;
+    line-height: 2.0;
+    color: var(--ink-soft);
+    text-decoration: none;
+    transition: color 0.18s ease, transform 0.18s ease;
+  }
+
+  .cols a:hover,
+  .cols a:focus-visible {
+    color: var(--accent);
+    transform: translateX(2px);
+  }
+
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Floating 3D element tooltip */
+  #tooltip {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+    padding: 8px 13px;
+    border-radius: 999px;
+    background: rgba(18, 28, 46, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -120%) scale(0.96);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  }
+  #tooltip.show {
+    opacity: 1;
+    transform: translate(-50%, -135%) scale(1);
+  }
+  #tooltip strong {
+    font-weight: 600;
+    color: var(--accent);
+    margin-right: 6px;
+  }
+
+  /* Whisper-minimal bottom interactive controls */
+  .hud {
+    position: absolute;
+    z-index: 4;
+    left: clamp(20px, 4vw, 56px);
+    right: clamp(20px, 4vw, 56px);
+    bottom: clamp(16px, 2.6vw, 28px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .hud-hint {
+    pointer-events: auto;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    color: rgba(255, 252, 246, 0.82);
+    background: rgba(34, 22, 12, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 7px 13px;
+    border-radius: 999px;
+  }
+
+  .mood-bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(34, 22, 12, 0.30);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .mood-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 252, 246, 0.78);
+    font: 500 11.5px/1 "Inter", system-ui, sans-serif;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .mood-btn:hover { color: #fff; }
+  .mood-btn.active {
+    background: rgba(255, 255, 255, 0.24);
+    color: #fff;
+  }
+
+  @media (max-width: 820px) {
+    .sky {
+      flex-direction: column;
+      gap: 24px;
+      padding: 24px 20px 28px;
+      background: linear-gradient(180deg, rgba(32, 82, 152, 0.44) 0%, rgba(44, 96, 166, 0.22) 72%, rgba(44, 96, 166, 0) 100%);
+    }
+    .brand p { margin: 12px 0 14px; font-size: 13px; }
+    .cols {
+      width: 100%;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .cols a { font-size: 12px; line-height: 1.85; }
+    .hud-hint { display: none; }
+    .hud { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<footer class="scene-footer" id="sf">
+  <div id="canvas-wrap" aria-label="Interactive 3D desert landscape with marble ruins"></div>
+  <div id="tooltip" role="status" aria-live="polite"></div>
+
+  <div class="sky">
+    <div class="brand">
+      <a class="logo" href="#">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <path d="M14 2.5 24 8.2v11.6L14 25.5 4 19.8V8.2L14 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M14 2.5 24 8.2 14 14 4 8.2 14 2.5Z" fill="currentColor" opacity="0.28"/>
+          <path d="M14 14v11.5M4 8.2 14 14l10-5.8" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M9 11.1v5.8l5 2.9 5-2.9v-5.8" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity="0.72"/>
+        </svg>
+        <span>BUILDERS</span>
+      </a>
+      <p>Ship bold spaces, products, and interactive craft from the ground up</p>
+      <div class="social">
+        <span>Follow Us:</span>
+        <span class="social-links">
+          <a href="#" aria-label="X">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18.2 2h3.4l-7.4 8.5L23 22h-6.8l-5.3-7-6.1 7H1.4l7.9-9L1 2h7l4.8 6.4L18.2 2Zm-1.2 18h1.9L7.1 4H5.1L17 20Z"/></svg>
+          </a>
+          <a href="#" aria-label="GitHub">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02A9.56 9.56 0 0 1 12 6.8c.85 0 1.71.11 2.51.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+          </a>
+          <a href="#" aria-label="YouTube">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8ZM10 15.2V8.8L15.6 12 10 15.2Z"/></svg>
+          </a>
+          <a href="#" aria-label="LinkedIn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6.9 8.5v11H3.6v-11h3.3ZM5.3 3.5a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8ZM20.4 13.2v6.3h-3.3v-5.7c0-1.4-.5-2.4-1.8-2.4-1 0-1.6.7-1.9 1.3-.1.2-.1.6-.1.9v5.9H10v-11h3.2v1.5c.4-.7 1.3-1.8 3.1-1.8 2.3 0 4.1 1.5 4.1 5Z"/></svg>
+          </a>
+        </span>
+      </div>
+    </div>
+
+    <nav class="cols" aria-label="Footer">
+      <div>
+        <h3>Builders</h3>
+        <ul>
+          <li><a href="#">Manifesto</a></li>
+          <li><a href="#">Case Studies</a></li>
+          <li><a href="#">Playbooks</a></li>
+          <li><a href="#">Field Notes</a></li>
+          <li><a href="#">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Workshop</h3>
+        <ul>
+          <li><a href="#">3D Scenes</a></li>
+          <li><a href="#">Prompt Kits</a></li>
+          <li><a href="#">UI Templates</a></li>
+          <li><a href="#">Components</a></li>
+          <li><a href="#">Open Source</a></li>
+          <li><a href="#">Showcase</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Community</h3>
+        <ul>
+          <li><a href="#">Demo Days</a></li>
+          <li><a href="#">Partners</a></li>
+          <li><a href="#">Contact</a></li>
+          <li><a href="#">Terms</a></li>
+        </ul>
+      </div>
+    </nav>
+  </div>
+
+  <div class="hud">
+    <div class="hud-hint">Drag to orbit 3D scene · Hover &amp; click sculptures</div>
+    <div class="mood-bar" role="group" aria-label="Atmosphere lighting">
+      <button class="mood-btn active" data-mood="day">Daylight</button>
+      <button class="mood-btn" data-mood="golden">Golden</button>
+      <button class="mood-btn" data-mood="dusk">Dusk</button>
+      <button class="mood-btn" id="btn-gust" title="Trigger sand gust">Wind Gust</button>
+    </div>
+  </div>
+</footer>
+
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+
+const wrap = document.getElementById('canvas-wrap');
+const tooltip = document.getElementById('tooltip');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const params = new URLSearchParams(location.search);
+const fixedT = params.get('t') !== null ? parseFloat(params.get('t')) : null;
+const initialMood = params.get('mood') || 'day';
+
+// --- DETERMINISTIC NOISE HELPERS ---
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function noise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm2(x, y, oct = 4) {
+  let v = 0, a = 0.5;
+  for (let i = 0; i < oct; i++) {
+    v += a * noise2(x, y);
+    x = x * 2.02 + 13.7;
+    y = y * 2.02 + 27.3;
+    a *= 0.5;
+  }
+  return v;
+}
+
+// --- PROCEDURAL PBR TEXTURES ---
+function makeMarbleMaps() {
+  const size = 512;
+  const cCol = document.createElement('canvas'); cCol.width = cCol.height = size;
+  const cBmp = document.createElement('canvas'); cBmp.width = cBmp.height = size;
+  const ctxC = cCol.getContext('2d');
+  const ctxB = cBmp.getContext('2d');
+  const imgC = ctxC.createImageData(size, size);
+  const imgB = ctxB.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size * 6.0;
+      const v = y / size * 6.0;
+      const n1 = fbm2(u, v, 4);
+      const vein = Math.sin((u * 1.4 + v * 0.9) + n1 * 4.2) * 0.5 + 0.5;
+      const fine = noise2(u * 14, v * 14);
+      const tone = 0.83 + (vein * 0.11) + (n1 - 0.5) * 0.14 + (fine - 0.5) * 0.05;
+      const dust = Math.max(0, n1 - 0.56) * 0.35;
+
+      const idx = (y * size + x) * 4;
+      imgC.data[idx]     = Math.min(255, Math.max(0, (tone * 244 - dust * 30) | 0));
+      imgC.data[idx + 1] = Math.min(255, Math.max(0, (tone * 232 - dust * 65) | 0));
+      imgC.data[idx + 2] = Math.min(255, Math.max(0, (tone * 212 - dust * 95) | 0));
+      imgC.data[idx + 3] = 255;
+
+      const bv = Math.min(255, Math.max(0, (128 + (n1 - 0.5) * 70 + (fine - 0.5) * 35) | 0));
+      imgB.data[idx] = imgB.data[idx + 1] = imgB.data[idx + 2] = bv;
+      imgB.data[idx + 3] = 255;
+    }
+  }
+  ctxC.putImageData(imgC, 0, 0);
+  ctxB.putImageData(imgB, 0, 0);
+
+  // Hand-drawn branching marble cracks for authentic weathered stone
+  for (let k = 0; k < 22; k++) {
+    let cx = hash2(k, 1.3) * size;
+    let cy = hash2(k, 7.1) * size;
+    let ang = hash2(k, 3.7) * Math.PI * 2;
+    ctxC.beginPath(); ctxB.beginPath();
+    ctxC.moveTo(cx, cy); ctxB.moveTo(cx, cy);
+    for (let s = 0; s < 16; s++) {
+      ang += (hash2(k * 20 + s, 9.2) - 0.5) * 1.1;
+      cx += Math.cos(ang) * 10;
+      cy += Math.sin(ang) * 10;
+      ctxC.lineTo(cx, cy); ctxB.lineTo(cx, cy);
+    }
+    ctxC.strokeStyle = 'rgba(72, 54, 42, 0.34)';
+    ctxC.lineWidth = 1.1 + hash2(k, 5.5) * 1.2;
+    ctxC.stroke();
+    ctxB.strokeStyle = 'rgba(20, 20, 20, 0.72)';
+    ctxB.lineWidth = 1.8;
+    ctxB.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+function makeSandMaps() {
+  const size = 512;
+  const cCol = document.createElement('canvas'); cCol.width = cCol.height = size;
+  const cBmp = document.createElement('canvas'); cBmp.width = cBmp.height = size;
+  const ctxC = cCol.getContext('2d');
+  const ctxB = cBmp.getContext('2d');
+  const imgC = ctxC.createImageData(size, size);
+  const imgB = ctxB.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Tileable periodic coordinates
+      const u = x / size;
+      const v = y / size;
+      const warp = Math.sin(u * Math.PI * 4) * 0.25 + Math.cos(v * Math.PI * 4) * 0.18;
+      // Crisp asymmetric wind ripples
+      const rip = Math.sin((v * 26.0 + u * 4.0 + warp * 1.6) * Math.PI * 2);
+      const ripSharp = Math.pow(rip * 0.5 + 0.5, 1.35);
+      const grain = (hash2(x * 1.3, y * 1.7) - 0.5) * 0.12;
+
+      const idx = (y * size + x) * 4;
+      const r = 214 + ripSharp * 24 + grain * 26;
+      const g = 128 + ripSharp * 22 + grain * 22;
+      const b = 62  + ripSharp * 14 + grain * 14;
+      imgC.data[idx]     = Math.min(255, Math.max(0, r | 0));
+      imgC.data[idx + 1] = Math.min(255, Math.max(0, g | 0));
+      imgC.data[idx + 2] = Math.min(255, Math.max(0, b | 0));
+      imgC.data[idx + 3] = 255;
+
+      const bv = Math.min(255, Math.max(0, (80 + ripSharp * 155 + grain * 30) | 0));
+      imgB.data[idx] = imgB.data[idx + 1] = imgB.data[idx + 2] = bv;
+      imgB.data[idx + 3] = 255;
+    }
+  }
+  ctxC.putImageData(imgC, 0, 0);
+  ctxB.putImageData(imgB, 0, 0);
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(14, 14);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(14, 14);
+  return { map, bumpMap };
+}
+
+function makeRockTexture() {
+  const size = 256;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const n = fbm2(x / 36, y / 18, 4);
+      const strata = Math.sin(y / size * 28.0 + n * 4.5) * 0.5 + 0.5;
+      const idx = (y * size + x) * 4;
+      img.data[idx]     = (132 + strata * 58 + (n - 0.5) * 34) | 0;
+      img.data[idx + 1] = (62  + strata * 30 + (n - 0.5) * 20) | 0;
+      img.data[idx + 2] = (34  + strata * 18 + (n - 0.5) * 14) | 0;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeDustSprite() {
+  const size = 128;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x / size - 0.5) * 2.0;
+      const dy = (y / size - 0.5) * 2.0;
+      const r = Math.hypot(dx * 0.82, dy * 1.25);
+      const n = fbm2(x / 24 + 3.1, y / 24 + 1.7, 3);
+      const a = Math.max(0, 1.0 - r * r) * Math.max(0, (n - 0.18) * 1.35);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = 248;
+      img.data[idx + 1] = 205;
+      img.data[idx + 2] = 148;
+      img.data[idx + 3] = Math.min(255, (a * a * 220) | 0);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// --- SCENE, CAMERA, RENDERER ---
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2(0xc9b9c2, 0.0155);
+scene.fog = fog;
+
+const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / wrap.clientHeight, 0.2, 240);
+const baseCamPos = new THREE.Vector3(0, 3.3, 15.2);
+const baseTarget = new THREE.Vector3(0, 2.35, -3.0);
+camera.position.copy(baseCamPos);
+camera.lookAt(baseTarget);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+wrap.appendChild(renderer.domElement);
+
+// --- ATMOSPHERE MOODS (Interactive background/lighting switching) ---
+const MOODS = {
+  day: {
+    skyTop: new THREE.Color(0x2867b2),
+    skyMid: new THREE.Color(0x6e9bd6),
+    skyHor: new THREE.Color(0xd9c8be),
+    sunCol: new THREE.Color(0xfff1d6),
+    sunInt: 2.85,
+    sunPos: new THREE.Vector3(-22, 16, 10),
+    hemiSky: new THREE.Color(0x88b4e8),
+    hemiGnd: new THREE.Color(0xc77438),
+    hemiInt: 0.95,
+    fogCol: new THREE.Color(0xc8bdd0),
+    fogDen: 0.014,
+    cloudCol: new THREE.Color(0xfefefe),
+    cloudShade: new THREE.Color(0x89a5cc),
+    sandTint: new THREE.Color(0xf6d099),
+    exp: 1.06
+  },
+  golden: {
+    skyTop: new THREE.Color(0x25497e),
+    skyMid: new THREE.Color(0x9a6d7b),
+    skyHor: new THREE.Color(0xf2ab6d),
+    sunCol: new THREE.Color(0xffb56b),
+    sunInt: 3.3,
+    sunPos: new THREE.Vector3(-28, 7.5, 6),
+    hemiSky: new THREE.Color(0xe69f78),
+    hemiGnd: new THREE.Color(0x9c4b1e),
+    hemiInt: 0.85,
+    fogCol: new THREE.Color(0xe3a06f),
+    fogDen: 0.017,
+    cloudCol: new THREE.Color(0xffdfc0),
+    cloudShade: new THREE.Color(0x9d6870),
+    sandTint: new THREE.Color(0xffbe74),
+    exp: 1.04
+  },
+  dusk: {
+    skyTop: new THREE.Color(0x132042),
+    skyMid: new THREE.Color(0x3a4878),
+    skyHor: new THREE.Color(0x966778),
+    sunCol: new THREE.Color(0xdca2b2),
+    sunInt: 1.9,
+    sunPos: new THREE.Vector3(-24, 9.5, -8),
+    hemiSky: new THREE.Color(0x5d72ad),
+    hemiGnd: new THREE.Color(0x633b28),
+    hemiInt: 0.78,
+    fogCol: new THREE.Color(0x705d76),
+    fogDen: 0.016,
+    cloudCol: new THREE.Color(0xd6b5c4),
+    cloudShade: new THREE.Color(0x474f78),
+    sandTint: new THREE.Color(0xd49c7c),
+    exp: 1.08
+  }
+};
+let activeMood = MOODS[initialMood] || MOODS.day;
+
+// --- LIGHTING ---
+const sunLight = new THREE.DirectionalLight(activeMood.sunCol, activeMood.sunInt);
+sunLight.position.copy(activeMood.sunPos);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 65;
+sunLight.shadow.camera.left = -16;
+sunLight.shadow.camera.right = 16;
+sunLight.shadow.camera.top = 12;
+sunLight.shadow.camera.bottom = -10;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+const hemiLight = new THREE.HemisphereLight(activeMood.hemiSky, activeMood.hemiGnd, activeMood.hemiInt);
+scene.add(hemiLight);
+
+const fillLight = new THREE.DirectionalLight(0xaad0ff, 0.42);
+fillLight.position.set(14, 9, 12);
+scene.add(fillLight);
+
+// --- 3D INTERACTIVE SKY DOME WITH DRIFTING VOLUMETRIC CLOUDS ---
+const skyUniforms = {
+  uTime: { value: 0 },
+  uTop: { value: activeMood.skyTop.clone() },
+  uMid: { value: activeMood.skyMid.clone() },
+  uHor: { value: activeMood.skyHor.clone() },
+  uCloudLit: { value: activeMood.cloudCol.clone() },
+  uCloudShade: { value: activeMood.cloudShade.clone() },
+  uSunDir: { value: activeMood.sunPos.clone().normalize() }
+};
+
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: skyUniforms,
+  vertexShader: `
+    varying vec3 vWorldDir;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldDir = normalize(position);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    precision highp float;
+    varying vec3 vWorldDir;
+    uniform float uTime;
+    uniform vec3 uTop, uMid, uHor, uCloudLit, uCloudShade, uSunDir;
+
+    float h21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+    float vn(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y);
+    }
+    const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 5; i++) {
+        v += a * vn(p);
+        p = R * p * 2.04 + vec2(11.3, 23.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 d = normalize(vWorldDir);
+      float elev = clamp(d.y, 0.0, 1.0);
+
+      // Rich atmospheric Rayleigh sky gradient
+      vec3 sky = mix(uHor, uMid, smoothstep(0.0, 0.22, elev));
+      sky = mix(sky, uTop, smoothstep(0.16, 0.62, elev));
+
+      // Subtle warm solar glow
+      float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
+      sky += uCloudLit * pow(sunAmt, 14.0) * 0.16;
+
+      // Subtle fair-weather drifting cumulus clouds projected onto cloud plane
+      if (d.y > 0.025) {
+        vec2 cp = d.xz / (d.y + 0.24);
+        vec2 flow = cp * 0.78 - vec2(uTime * 0.032, uTime * 0.006);
+        vec2 q = vec2(fbm(flow * 0.85), fbm(flow * 0.85 + vec2(4.2, 1.9)));
+        float c1 = fbm(flow + q * 0.95);
+        // Sculpted fair-weather puffs with clean vivid blue sky between them
+        float density = smoothstep(0.54, 0.76, c1);
+
+        float cSun = fbm(flow + q * 0.95 - uSunDir.xz * 0.14);
+        float lit = clamp((cSun - c1) * 3.2 + 0.72, 0.0, 1.0);
+        vec3 cloudCol = mix(uCloudShade, uCloudLit, lit);
+
+        float horizonFade = smoothstep(0.03, 0.14, d.y) * smoothstep(0.68, 0.24, d.y);
+        sky = mix(sky, cloudCol, density * horizonFade * 0.74);
+      }
+
+      gl_FragColor = vec4(sky, 1.0);
+    }
+  `
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 40, 24), skyMat);
+scene.add(skyDome);
+
+// --- SHARED MATERIALS ---
+const marbleMaps = makeMarbleMaps();
+const marbleMat = new THREE.MeshStandardMaterial({
+  map: marbleMaps.map,
+  bumpMap: marbleMaps.bumpMap,
+  bumpScale: 0.045,
+  roughness: 0.68,
+  metalness: 0.03
+});
+
+const sandMaps = makeSandMaps();
+const sandMat = new THREE.MeshStandardMaterial({
+  map: sandMaps.map,
+  bumpMap: sandMaps.bumpMap,
+  bumpScale: 0.08,
+  roughness: 0.88,
+  metalness: 0.02
+});
+
+const rockTex = makeRockTexture();
+const rockMat = new THREE.MeshStandardMaterial({
+  map: rockTex,
+  bumpMap: rockTex,
+  bumpScale: 0.12,
+  roughness: 0.92,
+  metalness: 0.02
+});
+
+// --- 3D SCULPTED RIPPLED DESERT DUNES ---
+function duneHeight(x, z) {
+  // Smooth sweeping desert dune ridges; stays gently lower near center-camera for clear composition
+  const ridge1 = Math.sin(x * 0.19 + z * 0.16) * 0.62;
+  const ridge2 = Math.cos(x * 0.11 - z * 0.24 + 1.2) * 0.48;
+  const roll = (fbm2(x * 0.085 + 4.1, z * 0.085 + 2.3, 3) - 0.5) * 1.45;
+  const distLift = Math.max(0, (-z - 12) * 0.035);
+  return ridge1 + ridge2 + roll + distLift - 0.6;
+}
+
+const duneGeo = new THREE.PlaneGeometry(110, 86, 180, 140);
+duneGeo.rotateX(-Math.PI / 2);
+const dPos = duneGeo.attributes.position;
+for (let i = 0; i < dPos.count; i++) {
+  const x = dPos.getX(i);
+  const z = dPos.getZ(i) - 16;
+  dPos.setZ(i, z);
+  dPos.setY(i, duneHeight(x, z));
+}
+duneGeo.computeVertexNormals();
+const dunes = new THREE.Mesh(duneGeo, sandMat);
+dunes.receiveShadow = true;
+scene.add(dunes);
+
+// --- 3D HORIZON RED-ORANGE MESAS ---
+const mesaGroup = new THREE.Group();
+const mesaSpecs = [
+  { x: -24, z: -34, rx: 8.5, rz: 4.5, h: 4.4 },
+  { x: -12, z: -38, rx: 5.5, rz: 3.4, h: 3.2 },
+  { x: 4.5, z: -42, rx: 6.5, rz: 3.5, h: 2.8 },
+  { x: 18,  z: -34, rx: 9.0, rz: 4.6, h: 4.5 },
+  { x: 32,  z: -32, rx: 7.5, rz: 4.2, h: 4.1 },
+  { x: -36, z: -30, rx: 7.2, rz: 4.2, h: 3.9 }
+];
+for (const m of mesaSpecs) {
+  const g = new THREE.CylinderGeometry(m.rx * 0.68, m.rx, m.h, 28, 8);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    const ang = Math.atan2(vz, vx);
+    const crag = 0.85 + 0.30 * fbm2(Math.cos(ang) * 2.2 + m.x, Math.sin(ang) * 2.2 + vy * 0.6, 3);
+    // Keep top plateau flat like Monument Valley buttes
+    const topMask = vy > m.h * 0.42 ? 0.15 : 1.0;
+    p.setX(i, vx * (1.0 + (crag - 1.0) * topMask));
+    p.setZ(i, vz * (1.0 + (crag - 1.0) * topMask) * (m.rz / m.rx));
+  }
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, rockMat);
+  mesh.position.set(m.x, duneHeight(m.x, m.z) + m.h * 0.38, m.z);
+  mesaGroup.add(mesh);
+}
+scene.add(mesaGroup);
+
+// --- FOREGROUND TERRACOTTA BOULDERS (BOTTOM-LEFT) ---
+function addBoulder(x, z, sx, sy, sz, rotY) {
+  const g = new THREE.IcosahedronGeometry(1, 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    const n = 0.72 + 0.48 * fbm2(vx * 1.8 + x, vz * 1.8 + vy * 1.5, 3);
+    p.setXYZ(i, vx * sx * n, vy * sy * n, vz * sz * n);
+  }
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, rockMat);
+  mesh.position.set(x, duneHeight(x, z) + sy * 0.12, z);
+  mesh.rotation.y = rotY;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+addBoulder(-6.6, 5.4, 1.6, 0.85, 1.2, 0.4);
+addBoulder(-5.1, 6.2, 1.2, 0.62, 0.9, 1.2);
+addBoulder(-3.4, 6.8, 0.9, 0.48, 0.75, 2.1);
+addBoulder(-7.8, 4.4, 1.3, 0.90, 1.1, 0.8);
+
+// --- INTERACTIVE 3D SCULPTURE REGISTRY ---
+const interactables = [];
+function registerSculpture(root, meta, onUpdate) {
+  root.userData.interactive = {
+    root,
+    meta,
+    hover: 0,
+    targetHover: 0,
+    kick: 0,
+    kickVel: 0,
+    spinVel: 0,
+    basePos: root.position.clone(),
+    baseRot: root.rotation.clone(),
+    onUpdate
+  };
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      obj.userData.sculpture = root.userData.interactive;
+    }
+  });
+  interactables.push(root.userData.interactive);
+}
+
+// Warm brushed-bronze accent material for our original desert observatory sculptures
+const bronzeMat = new THREE.MeshStandardMaterial({
+  color: 0xd4a45a,
+  roughness: 0.34,
+  metalness: 0.82
+});
+
+// 1. TILTED CARVED SOLAR OBELISK WITH ORBITING BRONZE RING (LEFT FOREGROUND)
+function buildSolarObelisk() {
+  const grp = new THREE.Group();
+
+  // Tapered 4-sided travertine shaft with stepped horizontal plinth bands
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.86, 4.1, 4), marbleMat);
+  shaft.rotation.y = Math.PI / 4;
+  shaft.position.y = 0.7;
+  grp.add(shaft);
+
+  // Carved horizontal recessed plinth collars
+  for (const [ry, s] of [[-0.2, 1.06], [0.85, 0.92], [1.9, 0.78]]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.16 * s, 0.14, 1.16 * s), marbleMat);
+    band.position.y = ry;
+    grp.add(band);
+  }
+
+  // Gilded brushed-bronze pyramidion apex
+  const apex = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.72, 4), bronzeMat);
+  apex.rotation.y = Math.PI / 4;
+  apex.position.y = 3.11;
+  grp.add(apex);
+
+  // Orbiting bronze sundial halo ring encircling the upper obelisk
+  const ringPivot = new THREE.Group();
+  ringPivot.position.y = 2.05;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.055, 16, 64), bronzeMat);
+  ring.rotation.x = Math.PI * 0.38;
+  ringPivot.add(ring);
+  // Small solar marker bead on the ring
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), bronzeMat);
+  bead.position.set(1.08, 0, 0);
+  ringPivot.add(bead);
+  grp.add(ringPivot);
+
+  const ox = -4.85, oz = 1.4;
+  grp.position.set(ox, duneHeight(ox, oz) + 0.12, oz);
+  grp.rotation.set(0.08, 0.35, -0.22);
+  scene.add(grp);
+
+  registerSculpture(grp, { title: 'Solar Obelisk', sub: 'Hover to align · Click to spin ring' }, (item, dt, t) => {
+    item.spinVel *= Math.exp(-dt * 2.4);
+    ringPivot.rotation.y += (0.28 + item.hover * 1.4 + item.spinVel) * dt;
+    ringPivot.rotation.z = Math.sin(t * 0.9) * 0.08 + item.hover * 0.14;
+    grp.position.y = item.basePos.y + item.hover * 0.18 + item.kick * 0.20;
+    grp.rotation.z = item.baseRot.z + item.kick * 0.07;
+  });
+}
+buildSolarObelisk();
+
+// 2. STEPPED BRUTALIST ZIGGURAT MONOLITH (MID-LEFT BACKGROUND)
+let handPourAnchors = [];
+function buildSteppedMonolith() {
+  const grp = new THREE.Group();
+  const tiers = [
+    [2.1, 0.55, 1.8, 0.0],
+    [1.62, 0.52, 1.42, 0.54],
+    [1.18, 0.50, 1.06, 1.05],
+    [0.78, 0.44, 0.72, 1.52]
+  ];
+  for (const [w, h, d, y] of tiers) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), marbleMat);
+    step.position.y = y;
+    grp.add(step);
+  }
+  // Floating bronze-trimmed capstone slab
+  const capstone = new THREE.Group();
+  capstone.position.y = 1.98;
+  const capStoneMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.22, 0.62), marbleMat);
+  const capRim = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.05, 0.66), bronzeMat);
+  capRim.position.y = -0.11;
+  capstone.add(capStoneMesh, capRim);
+  grp.add(capstone);
+
+  const zx = -2.35, zz = -3.8;
+  grp.position.set(zx, duneHeight(zx, zz) + 0.15, zz);
+  grp.rotation.set(0.02, 0.48, -0.04);
+  scene.add(grp);
+
+  // Add a pouring sand anchor from the stepped ledge
+  grp.updateMatrixWorld(true);
+  handPourAnchors.push(new THREE.Vector3(0.68, 1.15, 0.52).applyMatrix4(grp.matrixWorld));
+
+  registerSculpture(grp, { title: 'Stepped Monolith', sub: 'Hover to levitate capstone' }, (item, dt, t) => {
+    capstone.position.y = 1.98 + item.hover * 0.45 + Math.max(0, item.kick) * 0.35 + Math.sin(t * 1.6) * 0.03;
+    capstone.rotation.y += (item.hover * 0.9 + item.spinVel * 0.5) * dt;
+    item.spinVel *= Math.exp(-dt * 2.6);
+  });
+}
+buildSteppedMonolith();
+
+// 3. INTERLOCKING DESERT ASTROLABE RINGS (CENTER FOREGROUND)
+function buildAstrolabe() {
+  const grp = new THREE.Group();
+
+  // Outer carved travertine stone ring half-buried in the dune
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.14, 22, 64), marbleMat);
+  grp.add(outerRing);
+
+  // Middle warm-bronze meridian ring
+  const midRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.065, 18, 56), bronzeMat);
+  midRing.rotation.y = 0.65;
+  grp.add(midRing);
+
+  // Inner carved stone ring + central suspended bronze orb
+  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.055, 16, 48), marbleMat);
+  innerRing.rotation.x = 0.9;
+  grp.add(innerRing);
+
+  const coreOrb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 20), bronzeMat);
+  grp.add(coreOrb);
+
+  const ax = -0.55, az = 1.5;
+  grp.position.set(ax, duneHeight(ax, az) + 0.88, az);
+  grp.rotation.set(0.12, 0.24, -0.14);
+  scene.add(grp);
+
+  registerSculpture(grp, { title: 'Desert Astrolabe', sub: 'Click for gyroscopic spin' }, (item, dt, t) => {
+    item.spinVel *= Math.exp(-dt * 2.2);
+    const spd = 0.32 + item.hover * 1.45 + item.spinVel;
+    midRing.rotation.y += spd * dt;
+    midRing.rotation.x += spd * 0.35 * dt;
+    innerRing.rotation.x -= spd * 1.25 * dt;
+    innerRing.rotation.z += spd * 0.55 * dt;
+    coreOrb.position.y = Math.sin(t * 2.0) * 0.04 + item.hover * 0.08;
+    grp.position.y = item.basePos.y + item.hover * 0.14 + Math.abs(item.kick) * 0.12;
+  });
+}
+buildAstrolabe();
+
+// 4. BALANCING TRAVERTINE DESERT CAIRN (MID-RIGHT)
+function buildDesertCairn() {
+  const grp = new THREE.Group();
+  const stones = [];
+  const specs = [
+    { r: 0.72, sx: 1.35, sy: 0.62, sz: 1.15, y: 0.32, mat: marbleMat },
+    { r: 0.54, sx: 1.25, sy: 0.68, sz: 1.05, y: 1.06, mat: marbleMat },
+    { r: 0.34, sx: 1.08, sy: 0.85, sz: 1.02, y: 1.66, mat: bronzeMat }
+  ];
+  specs.forEach((s, idx) => {
+    const g = new THREE.SphereGeometry(s.r, 32, 24);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+      const w = 0.94 + 0.12 * fbm2(vx * 2.4 + idx * 5, vz * 2.4 + vy * 2.0, 3);
+      p.setXYZ(i, vx * s.sx * w, vy * s.sy * w, vz * s.sz * w);
+    }
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, s.mat);
+    m.position.y = s.y;
+    m.rotation.y = idx * 1.1;
+    grp.add(m);
+    stones.push({ mesh: m, baseY: s.y, idx });
+  });
+
+  const cx = 1.95, cz = -2.2;
+  grp.position.set(cx, duneHeight(cx, cz) + 0.05, cz);
+  scene.add(grp);
+
+  registerSculpture(grp, { title: 'Travertine Cairn', sub: 'Hover to float stones · Click to sway' }, (item, dt, t) => {
+    stones.forEach((st) => {
+      const lift = st.idx * (item.hover * 0.24 + Math.max(0, item.kick) * 0.18);
+      st.mesh.position.y = st.baseY + lift + Math.sin(t * 1.7 + st.idx) * (0.012 + item.hover * 0.04);
+      st.mesh.rotation.z = Math.sin(t * 2.6 + st.idx * 1.2) * (item.hover * 0.06 + item.kick * 0.14);
+      st.mesh.rotation.y += (item.hover * 0.45 + item.spinVel * 0.35) * dt * (st.idx % 2 === 0 ? 1 : -1);
+    });
+    item.spinVel *= Math.exp(-dt * 2.8);
+  });
+}
+buildDesertCairn();
+
+// 5. MONUMENTAL STONE PORTAL ARCH WITH FLOATING SOLAR DISC (RIGHT FOREGROUND)
+function buildPortalArch() {
+  const grp = new THREE.Group();
+
+  // Extruded semi-circular architectural archway (clean brutalist portal silhouette!)
+  const archShape = new THREE.Shape();
+  const outerR = 1.88, innerR = 1.16, legH = 1.95;
+  archShape.moveTo(-outerR, -legH);
+  archShape.lineTo(-outerR, 0);
+  archShape.absarc(0, 0, outerR, Math.PI, 0, true);
+  archShape.lineTo(outerR, -legH);
+  archShape.lineTo(innerR, -legH);
+  archShape.lineTo(innerR, 0);
+  archShape.absarc(0, 0, innerR, 0, Math.PI, false);
+  archShape.lineTo(-innerR, -legH);
+  archShape.closePath();
+
+  const archGeo = new THREE.ExtrudeGeometry(archShape, {
+    depth: 0.72,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 3,
+    curveSegments: 36
+  });
+  archGeo.center();
+  const archMesh = new THREE.Mesh(archGeo, marbleMat);
+  archMesh.position.y = 1.55;
+  grp.add(archMesh);
+
+  // Sculpted keystone cap & inner bronze rim detail
+  const innerRim = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.035, 12, 48, Math.PI), bronzeMat);
+  innerRim.position.set(0, 1.56, 0.39);
+  grp.add(innerRim);
+
+  // Levitating brushed-bronze solar disc + concentric ring suspended inside the stone portal
+  const portalCore = new THREE.Group();
+  portalCore.position.set(0, 1.65, 0.0);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.09, 44), bronzeMat);
+  disc.rotation.x = Math.PI / 2;
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.032, 12, 48), bronzeMat);
+  portalCore.add(disc, halo);
+  grp.add(portalCore);
+
+  const px = 4.55, pz = 1.35;
+  grp.position.set(px, duneHeight(px, pz) - 0.15, pz);
+  grp.rotation.set(0.05, -0.52, -0.11);
+  scene.add(grp);
+
+  // Scattered cut travertine blocks around portal base
+  const blockCoords = [[-1.6, 0.75, 0.36], [1.45, 0.65, 0.32], [0.25, 1.05, 0.26]];
+  for (const [dx, dz, sc] of blockCoords) {
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(sc * 1.7, sc * 0.72, sc * 1.1), marbleMat);
+    blk.position.set(px + dx, duneHeight(px + dx, pz + dz) + sc * 0.18, pz + dz);
+    blk.rotation.set(0.08, dx * 1.3, dz * 0.2);
+    blk.castShadow = true;
+    blk.receiveShadow = true;
+    scene.add(blk);
+  }
+
+  // World-space pouring sand anchors from the inner arch soffit & cornice
+  grp.updateMatrixWorld(true);
+  handPourAnchors.push(
+    new THREE.Vector3(-0.78, 2.55, 0.22).applyMatrix4(grp.matrixWorld),
+    new THREE.Vector3(0.65, 2.48, 0.18).applyMatrix4(grp.matrixWorld)
+  );
+
+  registerSculpture(grp, { title: 'Portal Arch', sub: 'Hover to levitate disc · Click to spin' }, (item, dt, t) => {
+    item.spinVel *= Math.exp(-dt * 2.2);
+    portalCore.position.y = 1.65 + Math.sin(t * 1.4) * 0.07 + item.hover * 0.22 + item.kick * 0.16;
+    disc.rotation.z += (0.25 + item.hover * 1.2 + item.spinVel) * dt;
+    portalCore.rotation.y += (0.22 + item.hover * 1.35 + item.spinVel * 0.9) * dt;
+    halo.rotation.x = Math.sin(t * 1.1) * 0.25 + item.hover * 0.35;
+    grp.rotation.y = item.baseRot.y + item.hover * 0.08;
+  });
+}
+buildPortalArch();
+
+// --- REAL-TIME 3D VOLUMETRIC SAND WIND, RIBBONS & POURING STREAMS ---
+const dustTex = makeDustSprite();
+
+// A. Staggered 3D Volumetric Sand-Wind Curtains draped across the dunes
+// Positioned at multiple Z depths so wind sweeps BOTH behind AND directly OVER the 3D sculptures!
+const sandCurtainUniforms = {
+  uTime: { value: 0 },
+  uGustBoost: { value: 0 },
+  uColorLit: { value: activeMood.sandTint.clone() },
+  uColorMid: { value: new THREE.Color(0xd48844) }
+};
+
+const sandCurtainMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  uniforms: sandCurtainUniforms,
+  vertexShader: `
+    attribute float aLayer;
+    varying vec2 vUv;
+    varying vec3 vWorldPos;
+    varying vec3 vNormalW;
+    varying float vLayer;
+    void main() {
+      vUv = uv;
+      vLayer = aLayer;
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormalW = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    varying vec3 vWorldPos;
+    varying vec3 vNormalW;
+    varying float vLayer;
+
+    uniform float uTime;
+    uniform float uGustBoost;
+    uniform vec3 uColorLit;
+    uniform vec3 uColorMid;
+
+    float h21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+    float vn(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * vn(p);
+        p = R * p * 2.04 + vec2(11.7, 23.3);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      // Softly fade planes at grazing camera angles so orbiting never reveals flat edges
+      vec3 viewDir = normalize(cameraPosition - vWorldPos);
+      float facing = smoothstep(0.10, 0.45, abs(dot(vNormalW, viewDir)));
+
+      // Periodic 3.6s sand gust wave sweeping left -> right across the desert (+ manual boost)
+      float period = 3.6;
+      float phase = fract((uTime + 0.55) / period);
+      float gProg = clamp(phase / 0.78, 0.0, 1.0);
+      float waveEnv = step(phase, 0.78) * smoothstep(0.0, 0.14, gProg) * (1.0 - smoothstep(0.72, 1.0, gProg));
+      float waveX = mix(-13.5, 14.5, gProg);
+
+      // Diagonal wind shear: upper sand leans slightly ahead of ground sand
+      float tiltedX = vWorldPos.x - vUv.y * 2.2;
+      float dist = tiltedX - waveX;
+      float lead = exp(-pow(max(dist, 0.0) / 2.6, 2.0));
+      float tail = exp(-pow(min(dist, 0.0) / 5.4, 2.0));
+      float gustMask = clamp((dist >= 0.0 ? lead : tail) * waveEnv + uGustBoost * 0.9, 0.0, 1.0);
+
+      // Horizontal & vertical fade so sheet edges are completely invisible
+      float horizFade = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+      float bottomFade = smoothstep(0.0, 0.14, vUv.y);
+
+      // 1) Continuous gossamer wind-blown sand ribbons hugging the dune crests
+      vec2 ribP = vec2(vWorldPos.x * 0.24 - uTime * 1.15 + vLayer * 3.7, vUv.y * 7.5 - vWorldPos.x * 0.04);
+      float ribWarp = fbm(vec2(vWorldPos.x * 0.30 - uTime * 0.65, vUv.y * 3.2 + vLayer));
+      float ribNoise = fbm(ribP + vec2(0.0, ribWarp * 1.4));
+      float lowMask = bottomFade * smoothstep(0.62, 0.10, vUv.y);
+      float steadyRibbon = smoothstep(0.45, 0.78, ribNoise) * lowMask * 0.24;
+
+      // 2) Sweeping volumetric billowing gust cloud + bright wind streaks passing OVER the ruins
+      float billowTop = 0.52 + 0.44 * gustMask;
+      float billowVert = bottomFade * smoothstep(billowTop, 0.14, vUv.y);
+      vec2 flowP = vec2(vWorldPos.x * 0.28 - uTime * 1.05 + vLayer * 5.3, vUv.y * 3.1 + vLayer * 1.7);
+      vec2 q = vec2(fbm(flowP), fbm(flowP + vec2(4.1, 1.9)));
+      float billow = smoothstep(0.36, 0.74, fbm(flowP + q * 1.15)) * billowVert * gustMask;
+      float gustStreak = smoothstep(0.42, 0.74, ribNoise) * bottomFade * smoothstep(0.84, 0.16, vUv.y) * gustMask;
+
+      float alpha = (steadyRibbon + billow * 0.28 + gustStreak * 0.26) * horizFade * facing;
+      alpha = clamp(alpha, 0.0, 0.44);
+      if (alpha < 0.005) discard;
+
+      // Sunlit top-crest sand shading
+      vec3 col = mix(uColorMid, uColorLit, clamp(vUv.y * 0.85 + gustStreak * 0.45, 0.0, 1.0));
+      gl_FragColor = vec4(col, alpha);
+    }
+  `
+});
+
+const curtainDepths = [4.4, 2.9, 1.8, 0.6, -0.8, -2.5, -4.6];
+curtainDepths.forEach((zDepth, idx) => {
+  const w = 30, h = 4.2, sx = 44, sy = 6;
+  const g = new THREE.PlaneGeometry(w, h, sx, sy);
+  const pos = g.attributes.position;
+  const layerAttr = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const localY = pos.getY(i) + h * 0.5; // 0 at bottom -> h at top
+    // Slight natural wave in Z so curtains follow curved dune troughs
+    const cz = zDepth + Math.sin(x * 0.18 + idx * 1.3) * 0.45;
+    pos.setZ(i, cz);
+    pos.setY(i, duneHeight(x, cz) - 0.12 + localY);
+    layerAttr[i] = idx;
+  }
+  g.setAttribute('aLayer', new THREE.BufferAttribute(layerAttr, 1));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, sandCurtainMat);
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+});
+
+// B. Sculpted 3D Pouring Sand Ribbons cascading down from the Marble Hand palm & fingers
+const pourRibbonUniforms = {
+  uTime: { value: 0 },
+  uGustBoost: { value: 0 },
+  uColor: { value: activeMood.sandTint.clone() }
+};
+const pourRibbonMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  uniforms: pourRibbonUniforms,
+  vertexShader: `
+    attribute float aSeed;
+    uniform float uTime;
+    uniform float uGustBoost;
+    varying vec2 vUv;
+    varying float vSeed;
+    void main() {
+      vUv = uv;
+      vSeed = aSeed;
+      float tFall = 1.0 - uv.y; // 0 at top (palm), 1 at bottom (dune)
+      float period = 3.6;
+      float phase = fract((uTime + 0.55) / period);
+      float gust = (step(phase, 0.78) * sin(clamp(phase / 0.78, 0.0, 1.0) * 3.14159)) * 0.55 + uGustBoost;
+      vec3 p = position;
+      // Sand stream bends downwind & widens gracefully as it falls
+      p.x += tFall * tFall * (0.48 + gust * 0.55);
+      p.x += (uv.x - 0.5) * tFall * 0.35;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    }
+  `,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    varying float vSeed;
+    uniform float uTime;
+    uniform vec3 uColor;
+
+    float h21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+    float vn(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    void main() {
+      float dx = abs(vUv.x - 0.5) * 2.0;
+      float horiz = exp(-dx * dx * 3.2);
+      float topFade = smoothstep(1.0, 0.88, vUv.y);
+      float botFade = smoothstep(0.0, 0.35, vUv.y);
+      float fall1 = vn(vec2(vUv.x * 16.0 + vSeed * 5.0, vUv.y * 10.0 + uTime * 3.6));
+      float fall2 = vn(vec2(vUv.x * 32.0 + vSeed * 9.0, vUv.y * 22.0 + uTime * 5.8));
+      float streak = smoothstep(0.22, 0.78, fall1 * 0.6 + fall2 * 0.4);
+      float a = horiz * topFade * botFade * streak * 0.52;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(uColor, a);
+    }
+  `
+});
+
+handPourAnchors.forEach((anchor, idx) => {
+  const streamH = Math.max(1.2, anchor.y - duneHeight(anchor.x, anchor.z) + 0.2);
+  const g = new THREE.PlaneGeometry(0.28, streamH, 4, 16);
+  const sArr = new Float32Array(g.attributes.position.count).fill(idx + 1);
+  g.setAttribute('aSeed', new THREE.BufferAttribute(sArr, 1));
+  const m = new THREE.Mesh(g, pourRibbonMat);
+  m.position.set(anchor.x, anchor.y - streamH * 0.5, anchor.z);
+  m.rotation.y = -0.35;
+  m.renderOrder = 3;
+  scene.add(m);
+});
+
+// C. Volumetric 3D Swirling Sand Dust Billows along the Gust Front
+const GUST_COUNT = 220;
+const gustPos = new Float32Array(GUST_COUNT * 3);
+const gustSeed = new Float32Array(GUST_COUNT * 4); // x0, yOffset, z, sizeScale
+for (let i = 0; i < GUST_COUNT; i++) {
+  const x = (hash2(i, 1.1) - 0.5) * 26;
+  const z = (hash2(i, 2.3) - 0.5) * 14 + 0.8;
+  const yOff = 0.20 + Math.pow(hash2(i, 3.7), 1.5) * 2.5;
+  const sc = 0.85 + hash2(i, 4.9) * 1.55;
+  gustPos[i * 3] = x;
+  gustPos[i * 3 + 1] = duneHeight(x, z) + yOff;
+  gustPos[i * 3 + 2] = z;
+  gustSeed[i * 4] = x;
+  gustSeed[i * 4 + 1] = yOff;
+  gustSeed[i * 4 + 2] = z;
+  gustSeed[i * 4 + 3] = sc;
+}
+const gustGeo = new THREE.BufferGeometry();
+gustGeo.setAttribute('position', new THREE.BufferAttribute(gustPos, 3));
+gustGeo.setAttribute('aSeed', new THREE.BufferAttribute(gustSeed, 4));
+
+const gustUniforms = {
+  uMap: { value: dustTex },
+  uTime: { value: 0 },
+  uGustBoost: { value: 0 },
+  uColor: { value: activeMood.sandTint.clone() },
+  uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+};
+
+const gustMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: gustUniforms,
+  vertexShader: `
+    attribute vec4 aSeed;
+    uniform float uTime;
+    uniform float uGustBoost;
+    uniform float uPixelRatio;
+    varying float vAlpha;
+
+    void main() {
+      // Synced with 3.6s volumetric sand curtain wave
+      float period = 3.6;
+      float phase = fract((uTime + 0.55) / period);
+      float gProg = clamp(phase / 0.78, 0.0, 1.0);
+      float activeWave = step(phase, 0.78) * smoothstep(0.0, 0.14, gProg) * (1.0 - smoothstep(0.72, 1.0, gProg));
+      float waveX = mix(-13.5, 14.5, gProg);
+
+      float speed = 3.2 + uGustBoost * 3.8;
+      float wx = mod(aSeed.x + uTime * speed + 13.5, 27.0) - 13.5;
+      float distWave = abs(wx - waveX);
+      float inGust = exp(-distWave * distWave / 18.0) * activeWave + uGustBoost * 0.85;
+
+      float lift = inGust * (0.55 + 0.35 * sin(wx * 0.65 + uTime * 2.2));
+      vec3 pos = vec3(wx, position.y + lift, aSeed.z + sin(uTime * 0.9 + aSeed.x) * 0.28);
+
+      vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+      gl_Position = projectionMatrix * mv;
+
+      float edgeFade = smoothstep(13.5, 9.8, abs(wx));
+      float baseAlpha = 0.06 + inGust * 0.26;
+      vAlpha = clamp(baseAlpha, 0.0, 0.34) * edgeFade;
+
+      gl_PointSize = (82.0 * aSeed.w * (1.0 + inGust * 0.55)) * uPixelRatio * (10.5 / max(-mv.z, 1.0));
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    uniform vec3 uColor;
+    varying float vAlpha;
+    void main() {
+      vec4 tex = texture2D(uMap, gl_PointCoord);
+      float a = tex.a * vAlpha;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(uColor, a);
+    }
+  `
+});
+const gustPoints = new THREE.Points(gustGeo, gustMat);
+gustPoints.renderOrder = 4;
+scene.add(gustPoints);
+
+// B. Continuous 3D Pouring Sand from the Marble Hand + Interactive Click/Cursor Bursts!
+const POUR_COUNT = 240;
+const BURST_COUNT = 160;
+const TOTAL_GRAINS = POUR_COUNT + BURST_COUNT;
+const grainPos = new Float32Array(TOTAL_GRAINS * 3);
+const grainVel = new Float32Array(TOTAL_GRAINS * 3);
+const grainLife = new Float32Array(TOTAL_GRAINS);
+const grainSize = new Float32Array(TOTAL_GRAINS);
+
+function resetPourGrain(i, randomProgress = false) {
+  const anchor = handPourAnchors[i % handPourAnchors.length];
+  const progress = randomProgress ? Math.random() : 0;
+  grainPos[i * 3]     = anchor.x + (Math.random() - 0.5) * 0.26 + progress * 0.55;
+  grainPos[i * 3 + 1] = anchor.y - progress * 2.2;
+  grainPos[i * 3 + 2] = anchor.z + (Math.random() - 0.5) * 0.24;
+  grainVel[i * 3]     = 0.35 + Math.random() * 0.45;
+  grainVel[i * 3 + 1] = -1.1 - Math.random() * 0.9;
+  grainVel[i * 3 + 2] = (Math.random() - 0.5) * 0.18;
+  grainLife[i] = 1.0 - progress;
+  grainSize[i] = 1.4 + Math.random() * 2.0;
+}
+for (let i = 0; i < POUR_COUNT; i++) resetPourGrain(i, true);
+for (let i = POUR_COUNT; i < TOTAL_GRAINS; i++) {
+  grainLife[i] = 0;
+  grainPos[i * 3 + 1] = -999;
+  grainSize[i] = 2.0;
+}
+
+let burstCursor = 0;
+function spawnSandBurst(worldPt, count = 26, speed = 2.2) {
+  for (let k = 0; k < count; k++) {
+    const idx = POUR_COUNT + (burstCursor % BURST_COUNT);
+    burstCursor++;
+    const ang = Math.random() * Math.PI * 2;
+    const sp = (0.4 + Math.random() * 0.8) * speed;
+    grainPos[idx * 3]     = worldPt.x + (Math.random() - 0.5) * 0.6;
+    grainPos[idx * 3 + 1] = worldPt.y + Math.random() * 0.4;
+    grainPos[idx * 3 + 2] = worldPt.z + (Math.random() - 0.5) * 0.6;
+    grainVel[idx * 3]     = Math.cos(ang) * sp + 1.1; // blown slightly downwind
+    grainVel[idx * 3 + 1] = 0.6 + Math.random() * 1.4;
+    grainVel[idx * 3 + 2] = Math.sin(ang) * sp * 0.6;
+    grainLife[idx] = 0.85 + Math.random() * 0.45;
+    grainSize[idx] = 2.2 + Math.random() * 3.0;
+  }
+}
+
+const grainGeo = new THREE.BufferGeometry();
+grainGeo.setAttribute('position', new THREE.BufferAttribute(grainPos, 3));
+grainGeo.setAttribute('aSize', new THREE.BufferAttribute(grainSize, 1));
+grainGeo.setAttribute('aLife', new THREE.BufferAttribute(grainLife, 1));
+
+const grainMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uColor: { value: activeMood.sandTint.clone() },
+    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+  },
+  vertexShader: `
+    attribute float aSize;
+    attribute float aLife;
+    uniform float uPixelRatio;
+    varying float vLife;
+    void main() {
+      vLife = aLife;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = aSize * uPixelRatio * (11.0 / max(-mv.z, 1.0));
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uColor;
+    varying float vLife;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.08, d) * smoothstep(0.0, 0.25, vLife) * 0.62;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(uColor, a);
+    }
+  `
+});
+const grainPoints = new THREE.Points(grainGeo, grainMat);
+scene.add(grainPoints);
+
+// --- INTERACTIVE 3D CAMERA ORBIT, RAYCASTING & CURSOR WIND ---
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2(-99, -99);
+let hoveredItem = null;
+let isDragging = false;
+let dragMoved = false;
+let dragStart = { x: 0, y: 0 };
+let orbitYaw = 0, orbitPitch = 0;
+let targetYaw = 0, targetPitch = 0;
+let mouseParallaxX = 0, mouseParallaxY = 0;
+let manualGustBoost = 0;
+let lastCursorWindTime = 0;
+
+function updatePointer(e) {
+  const r = wrap.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  mouseParallaxX = pointer.x;
+  mouseParallaxY = pointer.y;
+}
+
+wrap.addEventListener('pointerdown', (e) => {
+  updatePointer(e);
+  isDragging = true;
+  dragMoved = false;
+  dragStart = { x: e.clientX, y: e.clientY };
+  wrap.classList.add('dragging');
+});
+
+window.addEventListener('pointermove', (e) => {
+  updatePointer(e);
+  if (isDragging) {
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    if (Math.hypot(dx, dy) > 4) dragMoved = true;
+    dragStart = { x: e.clientX, y: e.clientY };
+    targetYaw = Math.max(-0.52, Math.min(0.52, targetYaw - dx * 0.0032));
+    targetPitch = Math.max(-0.16, Math.min(0.24, targetPitch + dy * 0.0024));
+    tooltip.classList.remove('show');
+    return;
+  }
+
+  // Hover raycast against 3D sculptures
+  raycaster.setFromCamera(pointer, camera);
+  const sculptureMeshes = [];
+  for (const item of interactables) {
+    item.root.traverse((o) => { if (o.isMesh) sculptureMeshes.push(o); });
+  }
+  const hits = raycaster.intersectObjects(sculptureMeshes, false);
+  const nextHover = hits.length > 0 ? hits[0].object.userData.sculpture : null;
+
+  if (hoveredItem !== nextHover) {
+    if (hoveredItem) hoveredItem.targetHover = 0;
+    hoveredItem = nextHover;
+    if (hoveredItem) hoveredItem.targetHover = 1;
+  }
+
+  if (hoveredItem) {
+    wrap.classList.add('hovering');
+    tooltip.innerHTML = `<strong>${hoveredItem.meta.title}</strong>${hoveredItem.meta.sub}`;
+    tooltip.style.left = `${e.clientX}px`;
+    tooltip.style.top = `${e.clientY}px`;
+    tooltip.classList.add('show');
+  } else {
+    wrap.classList.remove('hovering');
+    tooltip.classList.remove('show');
+
+    // Subtle interactive wind trail when moving mouse over the sand dunes
+    const now = performance.now();
+    if (now - lastCursorWindTime > 65) {
+      const duneHit = raycaster.intersectObject(dunes, false);
+      if (duneHit.length > 0 && duneHit[0].distance < 28) {
+        spawnSandBurst(duneHit[0].point, 4, 1.15);
+        lastCursorWindTime = now;
+      }
+    }
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!isDragging) return;
+  isDragging = false;
+  wrap.classList.remove('dragging');
+  if (!dragMoved && hoveredItem) {
+    // Tactile spring kick + 3D sand burst around clicked sculpture!
+    hoveredItem.kickVel = 4.2;
+    hoveredItem.spinVel += 5.5;
+    const burstOrigin = hoveredItem.root.position.clone().add(new THREE.Vector3(0, 0.8, 0));
+    spawnSandBurst(burstOrigin, 38, 2.4);
+  }
+});
+
+wrap.addEventListener('pointerleave', () => {
+  mouseParallaxX = 0;
+  mouseParallaxY = 0;
+  tooltip.classList.remove('show');
+  if (hoveredItem) { hoveredItem.targetHover = 0; hoveredItem = null; }
+});
+
+// Double-click resets 3D orbit smoothly
+wrap.addEventListener('dblclick', () => { targetYaw = 0; targetPitch = 0; });
+
+// Interactive mood switcher & manual gust button
+document.querySelectorAll('.mood-btn[data-mood]').forEach((btn) => {
+  if (btn.dataset.mood === initialMood) {
+    document.querySelectorAll('.mood-btn[data-mood]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.mood;
+    if (!MOODS[key]) return;
+    activeMood = MOODS[key];
+    document.querySelectorAll('.mood-btn[data-mood]').forEach((b) => b.classList.toggle('active', b === btn));
+  });
+});
+
+document.getElementById('btn-gust').addEventListener('click', () => {
+  manualGustBoost = 1.0;
+  for (const item of interactables) {
+    spawnSandBurst(item.root.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 14, 2.2);
+  }
+});
+
+// Resize handler
+function onResize() {
+  const w = Math.max(1, wrap.clientWidth);
+  const h = Math.max(1, wrap.clientHeight);
+  camera.aspect = w / h;
+  // Slightly wider FOV on portrait mobile so key sculptures stay framed
+  camera.fov = w < 700 ? 48 : 38;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr);
+  gustUniforms.uPixelRatio.value = dpr;
+  grainMat.uniforms.uPixelRatio.value = dpr;
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// --- ANIMATION LOOP ---
+let lastNow = performance.now();
+const startNow = lastNow;
+let visible = true;
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 }).observe(wrap);
+}
+
+function animate(now) {
+  if (fixedT === null && !reduced) requestAnimationFrame(animate);
+  if (!visible) { lastNow = now; return; }
+
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+  lastNow = now;
+  const t = fixedT !== null ? fixedT : (now - startNow) * 0.001;
+
+  // Smooth atmosphere transitions when user switches lighting mood
+  const lerpAmt = fixedT !== null ? 1.0 : Math.min(1, dt * 3.2);
+  skyUniforms.uTop.value.lerp(activeMood.skyTop, lerpAmt);
+  skyUniforms.uMid.value.lerp(activeMood.skyMid, lerpAmt);
+  skyUniforms.uHor.value.lerp(activeMood.skyHor, lerpAmt);
+  skyUniforms.uCloudLit.value.lerp(activeMood.cloudCol, lerpAmt);
+  skyUniforms.uCloudShade.value.lerp(activeMood.cloudShade, lerpAmt);
+  sunLight.color.lerp(activeMood.sunCol, lerpAmt);
+  sunLight.intensity += (activeMood.sunInt - sunLight.intensity) * lerpAmt;
+  sunLight.position.lerp(activeMood.sunPos, lerpAmt);
+  skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
+  hemiLight.color.lerp(activeMood.hemiSky, lerpAmt);
+  hemiLight.groundColor.lerp(activeMood.hemiGnd, lerpAmt);
+  hemiLight.intensity += (activeMood.hemiInt - hemiLight.intensity) * lerpAmt;
+  fog.color.lerp(activeMood.fogCol, lerpAmt);
+  fog.density += (activeMood.fogDen - fog.density) * lerpAmt;
+  gustUniforms.uColor.value.lerp(activeMood.sandTint, lerpAmt);
+  sandCurtainUniforms.uColorLit.value.lerp(activeMood.sandTint, lerpAmt);
+  pourRibbonUniforms.uColor.value.lerp(activeMood.sandTint, lerpAmt);
+  grainMat.uniforms.uColor.value.lerp(activeMood.sandTint, lerpAmt);
+  renderer.toneMappingExposure += (activeMood.exp - renderer.toneMappingExposure) * lerpAmt;
+
+  // Smooth 3D camera orbit + subtle pointer parallax
+  orbitYaw += (targetYaw - orbitYaw) * Math.min(1, dt * 6.5);
+  orbitPitch += (targetPitch - orbitPitch) * Math.min(1, dt * 6.5);
+  const yaw = orbitYaw + mouseParallaxX * 0.055;
+  const pitch = orbitPitch + mouseParallaxY * 0.032;
+  const radius = 18.2;
+  camera.position.set(
+    baseTarget.x + Math.sin(yaw) * Math.cos(pitch) * radius,
+    Math.max(1.5, baseTarget.y + 1.05 + Math.sin(pitch) * radius),
+    baseTarget.z + Math.cos(yaw) * Math.cos(pitch) * radius
+  );
+  camera.lookAt(baseTarget);
+
+  // Update interactive 3D sculptures with spring physics
+  for (const item of interactables) {
+    item.hover += (item.targetHover - item.hover) * Math.min(1, dt * 7.5);
+    // Damped spring for click kick
+    const springF = -item.kick * 38.0 - item.kickVel * 6.5;
+    item.kickVel += springF * dt;
+    item.kick += item.kickVel * dt;
+    item.onUpdate(item, dt, t);
+  }
+
+  // Update 3D pouring sand + burst grains
+  manualGustBoost *= Math.exp(-dt * 1.4);
+  const gustWave = Math.max(0, Math.sin(t * 1.65)) * 0.8 + manualGustBoost * 1.8;
+
+  for (let i = 0; i < POUR_COUNT; i++) {
+    grainPos[i * 3]     += (grainVel[i * 3] + gustWave * 0.6) * dt;
+    grainPos[i * 3 + 1] += grainVel[i * 3 + 1] * dt;
+    grainPos[i * 3 + 2] += grainVel[i * 3 + 2] * dt;
+    grainLife[i] -= dt * 0.55;
+    if (grainLife[i] <= 0 || grainPos[i * 3 + 1] < duneHeight(grainPos[i * 3], grainPos[i * 3 + 2])) {
+      resetPourGrain(i, false);
+    }
+  }
+  for (let i = POUR_COUNT; i < TOTAL_GRAINS; i++) {
+    if (grainLife[i] <= 0) continue;
+    grainVel[i * 3 + 1] -= 3.4 * dt; // gravity
+    grainPos[i * 3]     += (grainVel[i * 3] + gustWave * 0.5) * dt;
+    grainPos[i * 3 + 1] += grainVel[i * 3 + 1] * dt;
+    grainPos[i * 3 + 2] += grainVel[i * 3 + 2] * dt;
+    grainLife[i] -= dt * 0.9;
+    if (grainLife[i] <= 0) grainPos[i * 3 + 1] = -999;
+  }
+  grainGeo.attributes.position.needsUpdate = true;
+  grainGeo.attributes.aLife.needsUpdate = true;
+
+  skyUniforms.uTime.value = t;
+  gustUniforms.uTime.value = t;
+  gustUniforms.uGustBoost.value = manualGustBoost;
+  sandCurtainUniforms.uTime.value = t;
+  sandCurtainUniforms.uGustBoost.value = manualGustBoost;
+  pourRibbonUniforms.uTime.value = t;
+  pourRibbonUniforms.uGustBoost.value = manualGustBoost;
+
+  renderer.render(scene, camera);
+}
+
+animate(performance.now());
+</script>
+</body>
+</html>
